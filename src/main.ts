@@ -2,6 +2,7 @@ import { Plugin, Notice, MarkdownView, loadMathJax } from 'obsidian';
 import { MathjaxToolkitPluginSettingTab, DEFAULT_SETTINGS, MathjaxToolkitPluginSettings } from './settings';
 import { processPreamble } from './processPreamble';
 import { MathJaxBidiPatcher, MathJaxEngine } from './mathjaxBidi';
+import { editorMathBidi } from './editorMathBidi';
 import { registerFixMathCommand } from './fixMath/fixMathCommand';
 import { loadCommandMappings } from './fixMath/normalizeLatexCommands';
 
@@ -15,6 +16,7 @@ export default class MathjaxToolkitPlugin extends Plugin {
         await this.loadSettings();
         this.addSettingTab(new MathjaxToolkitPluginSettingTab(this));
         registerFixMathCommand(this, () => this.settings.commandMappings);
+        this.registerEditorExtension(editorMathBidi);
         this.app.workspace.onLayoutReady(() => {
             void this.configMathJax();
         });
