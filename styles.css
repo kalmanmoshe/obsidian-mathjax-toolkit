@@ -5,8 +5,33 @@
 }
 
 .mathjax-toolkit-bidi-math,
-.mathjax-toolkit-bidi-text {
+.mathjax-toolkit-bidi-text,
+.mjx-toolkit-text-block,
+.mjx-toolkit-text-math {
 	unicode-bidi: isolate;
+}
+
+.mjx-toolkit-text-block,
+.mjx-toolkit-text-math {
+	display: inline-block;
+}
+
+/* Let the browser lay out text and punctuation across MathJax's text runs. */
+.mjx-toolkit-text-part:not(.mjx-toolkit-text-block),
+mjx-mtext.mjx-toolkit-text-part > mjx-utext {
+	display: inline;
+	direction: inherit;
+	unicode-bidi: normal;
+}
+
+.mathjax-toolkit-formula-boundary::before,
+.mathjax-toolkit-formula-boundary::after {
+	content: "\200e";
+}
+
+.mathjax-toolkit-formula-boundary:dir(rtl)::before,
+.mathjax-toolkit-formula-boundary:dir(rtl)::after {
+	content: "\200f";
 }
 
 .mathjax-toolkit-bidi-source,

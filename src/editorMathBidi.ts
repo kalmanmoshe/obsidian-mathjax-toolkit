@@ -10,7 +10,7 @@ function mathIsolates(view: EditorView): DecorationSet {
     const ranges = [];
     let mathFrom = 0;
     let mathTo = 0;
-
+    //TODO: make the mode a setting so that users can choose their preferred behavior. like no modfing to the dilemitter tokens, adding color, a extra separator, etc.
     // Keep HyperMD's delimiter tokens in the paragraph direction so the
     // opening dollar stays next to the text that introduces the formula.
     syntaxTree(view.state).iterate({

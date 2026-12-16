@@ -4,10 +4,11 @@ Loads a vault-relative LaTeX preamble (including nested `\input{...}` files)
 and enables native browser bidirectional layout in `\text{...}`.
 
 The bidi implementation targets the MathJax 4.1.3 CommonHTML renderer used in
-Obsidian. It inherits the surrounding text font, supplies a font family to
-direct conversions, and marks browser-rendered text with `dir="auto"` and
-`unicode-bidi: isolate`. Input characters remain in their original order.
-The equation container keeps LTR layout. Both synchronous and asynchronous
+Obsidian. It inherits the surrounding text font and lets the browser lay out
+each `\text{...}` block as a single bidirectional sentence. The first strong
+character in the prose determines the base direction, skipping embedded
+formulas. Each embedded formula keeps its own LTR layout, as does the surrounding
+equation. Both synchronous and asynchronous
 CommonHTML conversion functions are wrapped and restored on plugin unload.
 
 Requires Obsidian **1.14.1** or newer, the release that introduced MathJax 4.1.3.
@@ -24,6 +25,23 @@ $$
 \text{אם the claim is true אז הטענה נכונה}
 $$
 ```
+
+Text and embedded formulas can stay in their reading order when the block sits
+next to other math:
+
+```latex
+$$
+\begin{array}{cc} p & q \\ T & F \end{array}
+\qquad
+\text{בכל הצבה שבה $\varphi=T$ מתקיים גם $\psi=T$, ולכן $\varphi\Rightarrow\psi$.}
+$$
+```
+
+Wrap a text block in `\rtl{\text{...}}` or `\ltr{\text{...}}` to force its
+base direction. For example, `\rtl{\text{MathJax מציג את $x+y$ בסדר הנכון.}}`
+reads right to left even though the prose starts with an English word. Notes
+that manually ordered their segments can use `\ltr{\text{...}}` to keep the
+segments in their original left-to-right order.
 
 Select your preamble file in the plugin settings. Changing the path reloads
 definitions; editing the file itself requires reloading the plugin. MathJax's
@@ -103,9 +121,7 @@ Check these examples visually in both Reading view and Live Preview:
 \text{טענה \textbf{חשובה} עם English words}
 ```
 
-Plain mixed text and parentheses were verified interactively during development.
-Nested formatting or math can produce separate text runs, each with its own
-automatic direction; full paragraph ordering across such runs is not guaranteed.
-Table layout, nested formatting, and other renderers still need visual checks
-in Obsidian. Inactive views without caller-supplied font information use the
-active Markdown view's text font (or the document font as a fallback).
+Check both automatic direction and explicit overrides with embedded formulas,
+including formulas at the start of a block and punctuation after a formula.
+Inactive views without caller-supplied font information use the active Markdown
+view's text font (or the document font as a fallback).
