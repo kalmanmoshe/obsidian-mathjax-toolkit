@@ -11,14 +11,15 @@ function mathIsolates(view: EditorView): DecorationSet {
     let mathFrom = 0;
     let mathTo = 0;
 
-    // Obsidian uses separate HyperMD syntax tokens for each delimiter and the TeX.
-    // Join them so both dollars share the same LTR run as the formula.
+    // Keep HyperMD's delimiter tokens in the paragraph direction so the
+    // opening dollar stays next to the text that introduces the formula.
     syntaxTree(view.state).iterate({
         ...view.viewport,
         enter({ name, from, to }) {
             const styles = name.split('_');
             if (!styles.includes('math') || styles.includes('hmd-codeblock')) return;
-            if (from !== mathTo || styles.includes('formatting-math-begin')) {
+            if (styles.includes('formatting-math-begin') || styles.includes('formatting-math-end')) return;
+            if (from !== mathTo) {
                 if (mathFrom < mathTo) ranges.push(mathIsolate.range(mathFrom, mathTo));
                 mathFrom = from;
             }
