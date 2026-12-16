@@ -1,6 +1,10 @@
+import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { Plugin, Notice, MarkdownView, loadMathJax } from 'obsidian';
-import { MathjaxToolkitPluginSettingTab, DEFAULT_SETTINGS, MathjaxToolkitPluginSettings } from './settings';
+import {
+    MathjaxToolkitPluginSettingTab, DEFAULT_SETTINGS, isWrappedMathOpening,
+    type WrappedMathOpening, type MathjaxToolkitPluginSettings,
+} from './settings';
 import { processPreamble } from './processPreamble';
 import { MathJaxBidiPatcher, MathJaxEngine } from './mathjaxBidi';
 import { editorMathBidi } from './editorMathBidi';
@@ -15,6 +19,8 @@ interface LivePreviewMathWidget {
 
 export default class MathjaxToolkitPlugin extends Plugin {
     settings: MathjaxToolkitPluginSettings = { ...DEFAULT_SETTINGS };
+    private readonly mathEditorExtensions: Extension[] = [];
+    private openingPlacementSave: Promise<void> = Promise.resolve();
     private bidiPatcher?: MathJaxBidiPatcher;
     private disposed = false;
     private configurationVersion = 0;
@@ -23,7 +29,8 @@ export default class MathjaxToolkitPlugin extends Plugin {
         await this.loadSettings();
         this.addSettingTab(new MathjaxToolkitPluginSettingTab(this));
         registerFixMathCommand(this, () => this.settings.commandMappings);
-        this.registerEditorExtension(editorMathBidi);
+        this.mathEditorExtensions.push(editorMathBidi(this.settings.wrappedMathOpening));
+        this.registerEditorExtension(this.mathEditorExtensions);
         this.app.workspace.onLayoutReady(() => {
             void this.configMathJax();
         });
@@ -112,9 +119,31 @@ export default class MathjaxToolkitPlugin extends Plugin {
     private async loadSettings(): Promise<void> {
         const data: unknown = await this.loadData();
         this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+        if (!isWrappedMathOpening(this.settings.wrappedMathOpening)) {
+            this.settings.wrappedMathOpening = DEFAULT_SETTINGS.wrappedMathOpening;
+        }
         this.settings.commandMappings = loadCommandMappings(
             data && typeof data === 'object' && 'commandMappings' in data ? data.commandMappings : undefined,
         );
+    }
+
+    setWrappedMathOpening(placement: WrappedMathOpening): Promise<void> {
+        const save = this.openingPlacementSave.then(async () => {
+            if (this.disposed || placement === this.settings.wrappedMathOpening) return;
+            const previous = this.settings.wrappedMathOpening;
+            this.settings.wrappedMathOpening = placement;
+            try {
+                await this.saveSettings();
+            } catch (error) {
+                this.settings.wrappedMathOpening = previous;
+                throw error;
+            }
+            if (this.disposed) return;
+            this.mathEditorExtensions[0] = editorMathBidi(placement);
+            this.app.workspace.updateOptions();
+        });
+        this.openingPlacementSave = save.catch(() => undefined);
+        return save;
     }
 
     async saveSettings(didMathjaxFileLocationChange = false): Promise<void> {
