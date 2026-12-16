@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view';
 import { Plugin, Notice, MarkdownView, loadMathJax } from 'obsidian';
 import { MathjaxToolkitPluginSettingTab, DEFAULT_SETTINGS, MathjaxToolkitPluginSettings } from './settings';
 import { processPreamble } from './processPreamble';
@@ -5,6 +6,12 @@ import { MathJaxBidiPatcher, MathJaxEngine } from './mathjaxBidi';
 import { editorMathBidi } from './editorMathBidi';
 import { registerFixMathCommand } from './fixMath/fixMathCommand';
 import { loadCommandMappings } from './fixMath/normalizeLatexCommands';
+
+interface LivePreviewMathWidget {
+    math?: unknown;
+    containerEl?: HTMLElement;
+    render?: (container: HTMLElement) => void;
+}
 
 export default class MathjaxToolkitPlugin extends Plugin {
     settings: MathjaxToolkitPluginSettings = { ...DEFAULT_SETTINGS };
@@ -73,10 +80,33 @@ export default class MathjaxToolkitPlugin extends Plugin {
     private refreshMathViews(): void {
         this.app.workspace.iterateAllLeaves((leaf) => {
             if (leaf.view instanceof MarkdownView) {
-                leaf.view.editor?.refresh();
+                this.refreshLivePreviewMath(leaf.view.contentEl);
                 leaf.view.previewMode.rerender(true);
             }
         });
+    }
+
+    private refreshLivePreviewMath(content: HTMLElement): void {
+        // Editor.refresh() only remeasures. Obsidian caches math widget DOM, so
+        // run the widget's renderer again with the current MathJax configuration.
+        for (const element of Array.from(content.querySelectorAll<HTMLElement>('.cm-editor'))) {
+            const editor = EditorView.findFromDOM(element);
+            if (!editor) continue;
+
+            for (const decorations of editor.state.facet(EditorView.decorations)) {
+                // Obsidian's math widgets come from a Live Preview state field.
+                if (typeof decorations === 'function') continue;
+
+                decorations.between(0, editor.state.doc.length, (_from, _to, decoration) => {
+                    const { widget } = decoration.spec as { widget?: LivePreviewMathWidget };
+                    const container = widget?.containerEl;
+                    if (typeof widget?.math === 'string' && container?.classList.contains('math') &&
+                        typeof widget.render === 'function') {
+                        widget.render(container);
+                    }
+                });
+            }
+        }
     }
 
     private async loadSettings(): Promise<void> {
