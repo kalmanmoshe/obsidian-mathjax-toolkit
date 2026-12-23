@@ -16,9 +16,9 @@
 	display: inline-block;
 }
 
-/* Let the browser lay out text and punctuation across MathJax's text runs. */
+/* Flatten runs within a text block, preserving the MathJax box for standalone text. */
 .mjx-toolkit-text-part:not(.mjx-toolkit-text-block),
-mjx-mtext.mjx-toolkit-text-part > mjx-utext {
+mjx-mtext.mjx-toolkit-text-part:not(.mjx-toolkit-text-block) > mjx-utext {
 	display: inline;
 	direction: inherit;
 	unicode-bidi: normal;
