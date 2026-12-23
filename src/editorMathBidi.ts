@@ -12,6 +12,7 @@ interface MathRange {
     from: number;
     to: number;
     opening?: number;
+    closing?: number;
 }
 
 function mathRanges(view: EditorView): MathRange[] {
@@ -30,6 +31,10 @@ function mathRanges(view: EditorView): MathRange[] {
                 return;
             }
             if (styles.includes('formatting-math-end')) {
+                if (current?.opening !== undefined && current.to === from &&
+                    to - from === 1 && view.state.doc.sliceString(from, to) === '$') {
+                    current.closing = from;
+                }
                 current = undefined;
                 opening = undefined;
                 return;
@@ -46,12 +51,12 @@ function mathRanges(view: EditorView): MathRange[] {
     return ranges;
 }
 
-const setWrappedOpenings = StateEffect.define<ReadonlySet<number>>();
+const setDetachedOpenings = StateEffect.define<ReadonlySet<number>>();
 
 export function editorMathBidi(placement: WrappedMathOpening) {
     return ViewPlugin.fromClass(class {
         private ranges = mathRanges(this.view);
-        private joined: ReadonlySet<number> = new Set();
+        private detached: ReadonlySet<number> = new Set();
         private destroyed = false;
         isolates = this.decorate();
 
@@ -62,13 +67,13 @@ export function editorMathBidi(placement: WrappedMathOpening) {
         update(update: ViewUpdate): void {
             if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
                 this.ranges = mathRanges(update.view);
-                if (update.docChanged) this.joined = new Set();
+                if (update.docChanged) this.detached = new Set();
                 this.isolates = this.decorate();
             }
             for (const transaction of update.transactions) {
                 for (const effect of transaction.effects) {
-                    if (effect.is(setWrappedOpenings)) {
-                        this.joined = effect.value;
+                    if (effect.is(setDetachedOpenings)) {
+                        this.detached = effect.value;
                         this.isolates = this.decorate();
                     }
                 }
@@ -85,34 +90,32 @@ export function editorMathBidi(placement: WrappedMathOpening) {
         }
 
         private decorate() {
-            return Decoration.set(this.ranges.map(({ from, to, opening }) => {
-                // Joining the opening dollar to the isolate also updates CodeMirror's cursor order.
-                return mathIsolate.range(opening !== undefined && this.joined.has(opening) ? opening : from, to);
+            return Decoration.set(this.ranges.map(({ from, to, opening, closing }) => {
+                // Keep each visible dollar on the same side as its logical cursor boundary.
+                const start = opening !== undefined && !this.detached.has(opening) ? opening : from;
+                return mathIsolate.range(start, closing === undefined ? to : closing + 1);
             }));
         }
 
         private measureWraps(): void {
-            if (placement !== 'formula') return;
+            if (placement !== 'prose') return;
             this.view.requestMeasure({
                 key: this,
                 read: view => {
                     const openings = new Set<number>();
-                    for (const { from, to, opening } of this.ranges) {
-                        if (opening === undefined) continue;
-                        const { node } = view.domAtPos(from, 1);
-                        const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
-                        if (!element?.closest('.mathjax-toolkit-bidi-source') || view.textDirectionAt(from) !== Direction.RTL) continue;
-                        const first = view.coordsAtPos(from, -1);
-                        const last = view.coordsAtPos(to, -1);
+                    for (const { from, to, opening, closing } of this.ranges) {
+                        if (opening === undefined || view.textDirectionAt(from) !== Direction.RTL) continue;
+                        const first = view.coordsForChar(opening);
+                        const last = view.coordsForChar(closing ?? to - 1);
                         if (first && last && last.top > (first.top + first.bottom) / 2) openings.add(opening);
                     }
                     return { openings, ranges: this.ranges };
                 },
                 write: ({ openings, ranges }, view) => {
-                    if (openings.size === this.joined.size && Array.from(openings).every(pos => this.joined.has(pos))) return;
+                    if (openings.size === this.detached.size && Array.from(openings).every(pos => this.detached.has(pos))) return;
                     // Dispatch after CodeMirror finishes its measure and write cycle.
                     queueMicrotask(() => {
-                        if (!this.destroyed && this.ranges === ranges) view.dispatch({ effects: setWrappedOpenings.of(openings) });
+                        if (!this.destroyed && this.ranges === ranges) view.dispatch({ effects: setDetachedOpenings.of(openings) });
                     });
                 },
             });
