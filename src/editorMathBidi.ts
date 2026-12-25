@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect } from '@codemirror/state';
-import { Decoration, Direction, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { EditorSelection, StateEffect } from '@codemirror/state';
+import { Decoration, Direction, EditorView, ViewPlugin, type MouseSelectionStyle, type ViewUpdate } from '@codemirror/view';
 import type { WrappedMathOpening } from './settings';
 
 const mathIsolate = Decoration.mark({
@@ -89,6 +89,65 @@ export function editorMathBidi(placement: WrappedMathOpening) {
             this.destroyed = true;
         }
 
+        mouseSelection(event: MouseEvent): MouseSelectionStyle | null {
+            if (event.button !== 0 || event.detail !== 1 || event.shiftKey ||
+                event.ctrlKey || event.metaKey || event.altKey) return null;
+
+            const anchor = this.marginAnchor(event);
+            if (anchor === undefined) return null;
+            let start = anchor;
+            let dragging = false;
+            return {
+                get: (current) => {
+                    // Revealing the source can change the hit position at the same pointer coordinates.
+                    dragging ||= Math.hypot(current.clientX - event.clientX, current.clientY - event.clientY) >= 4;
+                    if (dragging) {
+                        const end = this.view.posAndSideAtCoords({ x: current.clientX, y: current.clientY }, false);
+                        if (end && end.pos !== start) {
+                            return EditorSelection.create([EditorSelection.range(start, end.pos, end.assoc)]);
+                        }
+                    }
+                    return EditorSelection.create([EditorSelection.cursor(start, 1)]);
+                },
+                update: (update) => {
+                    if (update.docChanged) start = update.changes.mapPos(start, 1);
+                },
+            };
+        }
+
+        private marginAnchor(event: MouseEvent): number | undefined {
+            const { view } = this;
+            const { clientX: x, clientY: y } = event;
+            const target = event.target as Element | null;
+            const row = target?.closest?.('.cm-line');
+            if (!row || !view.contentDOM.contains(row)) return;
+
+            const hit = view.posAndSideAtCoords({ x, y }, false);
+            if (!hit || view.textDirectionAt(hit.pos) !== Direction.RTL) return;
+
+            const line = view.state.doc.lineAt(hit.pos);
+            if (!this.ranges.some(({ closing }) => closing !== undefined && closing >= line.from &&
+                closing < line.to && !view.state.doc.sliceString(closing + 1, line.to).trim())) return;
+
+            // The nearest CodeMirror position can belong to the LTR isolate even
+            // when the pointer is in the blank margin of the surrounding RTL line.
+            const contents = row.ownerDocument.createRange();
+            contents.selectNodeContents(row);
+            let left = Infinity;
+            let verticalDistance = Infinity;
+            for (const rect of Array.from(contents.getClientRects())) {
+                if (rect.width <= 0 || rect.height <= 0) continue;
+                const distance = Math.max(rect.top - y, y - rect.bottom, 0);
+                if (distance < verticalDistance) {
+                    verticalDistance = distance;
+                    left = rect.left;
+                } else if (distance === verticalDistance) {
+                    left = Math.min(left, rect.left);
+                }
+            }
+            return left < Infinity && x < left ? line.to : undefined;
+        }
+
         private decorate() {
             return Decoration.set(this.ranges.map(({ from, to, opening, closing }) => {
                 // Keep each visible dollar on the same side as its logical cursor boundary.
@@ -123,7 +182,11 @@ export function editorMathBidi(placement: WrappedMathOpening) {
     }, {
         provide(plugin) {
             const isolates = (view: EditorView) => view.plugin(plugin)?.isolates ?? Decoration.none;
-            return [EditorView.outerDecorations.of(isolates), EditorView.bidiIsolatedRanges.of(isolates)];
+            return [
+                EditorView.outerDecorations.of(isolates),
+                EditorView.bidiIsolatedRanges.of(isolates),
+                EditorView.mouseSelectionStyle.of((view, event) => view.plugin(plugin)?.mouseSelection(event) ?? null),
+            ];
         },
     });
 }
