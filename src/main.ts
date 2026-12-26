@@ -1,6 +1,6 @@
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { Plugin, Notice, MarkdownView, loadMathJax } from 'obsidian';
+import { Plugin, Notice, MarkdownView, finishRenderMath, loadMathJax } from 'obsidian';
 import {
     MathjaxToolkitPluginSettingTab, DEFAULT_SETTINGS, isWrappedMathOpening,
     type WrappedMathOpening, type MathjaxToolkitPluginSettings,
@@ -68,6 +68,7 @@ export default class MathjaxToolkitPlugin extends Plugin {
                 }
             }
             this.refreshMathViews();
+            await finishRenderMath();
         } catch (error) {
             if (this.disposed || version !== this.configurationVersion) return;
             console.error('MathJax Toolkit: configuration failed.', error);

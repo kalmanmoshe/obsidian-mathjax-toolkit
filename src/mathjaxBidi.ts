@@ -1,3 +1,5 @@
+import { patchMathJaxStyles, type MathJaxFontOutput, type MathJaxStyleEngine } from './mathjaxStyles';
+
 export interface MathJaxRenderOptions {
     display?: boolean;
     family?: string;
@@ -42,13 +44,13 @@ interface MathJaxMacroHandler {
     } | null;
 }
 
-export interface MathJaxEngine {
+export interface MathJaxEngine extends MathJaxStyleEngine {
     _?: { input: { tex: { ParseUtil: { ParseUtil: { internalMath: InternalMath } } } } };
     startup: {
         promise: Promise<unknown>;
         document: {
             inputJax?: Array<{ parseOptions?: { handlers: { get(name: string): MathJaxMacroHandler } } }>;
-            outputJax: { options: { mtextInheritFont?: boolean } };
+            outputJax: MathJaxFontOutput & { options: { mtextInheritFont?: boolean } };
         };
     };
     tex2chtml: Render;
@@ -85,6 +87,7 @@ export class MathJaxBidiPatcher {
     private readonly patchedRenderPromise?: RenderPromise;
     private readonly originalInheritFont: boolean | undefined;
     private readonly restoreParser: Array<() => void> = [];
+    private readonly restoreStyles?: () => void;
 
     constructor(
         private readonly mathJax: MathJaxEngine,
@@ -111,6 +114,7 @@ export class MathJaxBidiPatcher {
             mathJax.tex2chtmlPromise = this.patchedRenderPromise;
         }
         this.patchTextParser();
+        this.restoreStyles = patchMathJaxStyles(mathJax, mathJax.startup.document.outputJax);
     }
 
     private patchTextParser(): void {
@@ -199,6 +203,7 @@ export class MathJaxBidiPatcher {
     destroy(): void {
         if (!this.active) return;
         this.active = false;
+        this.restoreStyles?.();
         for (const restore of this.restoreParser) restore();
         // Do not overwrite a wrapper installed later by another plugin.
         if (this.mathJax.tex2chtml === this.patchedRender) {
