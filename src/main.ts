@@ -1,6 +1,6 @@
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { Plugin, Notice, MarkdownView, loadMathJax } from 'obsidian';
+import { Plugin, Notice, MarkdownView, loadMathJax, finishRenderMath } from 'obsidian';
 import {
     MathjaxToolkitPluginSettingTab, DEFAULT_SETTINGS, isWrappedMathOpening,
     type WrappedMathOpening, type MathjaxToolkitPluginSettings,
@@ -29,8 +29,6 @@ export default class MathjaxToolkitPlugin extends Plugin {
         await this.loadSettings();
         this.addSettingTab(new MathjaxToolkitPluginSettingTab(this));
         registerFixMathCommand(this, () => this.settings.commandMappings);
-        this.mathEditorExtensions.push(editorMathBidi(this.settings.wrappedMathOpening));
-        this.registerEditorExtension(this.mathEditorExtensions);
         this.app.workspace.onLayoutReady(() => {
             void this.configMathJax();
         });
@@ -56,7 +54,12 @@ export default class MathjaxToolkitPlugin extends Plugin {
             if (this.disposed || version !== this.configurationVersion) return;
 
             if (!this.bidiPatcher) {
+                await finishRenderMath();
+                if (this.disposed || version !== this.configurationVersion) return;
+
                 this.bidiPatcher = new MathJaxBidiPatcher(mathJax, () => this.getTextFont());
+                this.mathEditorExtensions[0] = editorMathBidi(this.settings.wrappedMathOpening);
+                this.registerEditorExtension(this.mathEditorExtensions);
             }
 
             const path = this.settings.mathjaxPreambleFilePath.trim();
@@ -68,6 +71,7 @@ export default class MathjaxToolkitPlugin extends Plugin {
                 }
             }
             this.refreshMathViews();
+            await finishRenderMath();
         } catch (error) {
             if (this.disposed || version !== this.configurationVersion) return;
             console.error('MathJax Toolkit: configuration failed.', error);
